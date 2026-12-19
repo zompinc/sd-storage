@@ -1,0 +1,43 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build",
+      "detail": "Builds both crates for bare-metal AArch64, as the HALs do",
+      "type": "process",
+      "command": "cargo",
+      "args": [
+        "build",
+        "--workspace",
+        "--all-features",
+        "--target",
+        "aarch64-unknown-none-softfloat"
+      ],
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "test",
+      "type": "process",
+      "command": "cargo",
+      "args": ["test", "--workspace", "--all-features"],
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": ["$rustc"]
+    },
+    {
+      "label": "lint: clippy",
+      "type": "process",
+      "command": "cargo",
+      "args": [
+        "clippy",
+        "--workspace",
+        "--all-targets",
+        "--all-features",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "problemMatcher": ["$rustc"]
+    }
+  ]
+}
