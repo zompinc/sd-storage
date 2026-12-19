@@ -1,0 +1,22 @@
+# Two no_std crates the bare-metal HALs share: the SD card protocol over a
+# host controller trait, and a FAT32 volume over a block device trait.
+[workspace]
+members = ["crates/sd-card", "crates/fat32-volume"]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/zompinc/sd-storage"
+# Not on crates.io until the API settles.
+publish = false
+
+[workspace.lints.rust]
+# A driver crate would need unsafe for registers; these two only compute.
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }

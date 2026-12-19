@@ -1,11 +1,11 @@
-//! FAT32 for recordings: a partition after the boot area, formatting it,
+//! FAT32 for recordings: a partition after a boot area, formatting it,
 //! and files that only grow, written a cluster at a time.
 //!
-//! The card's first 80 MiB hold the boot ROM's idblock, the boot log and
-//! the program slots ([`crate::slots`]), none of them in the partition
-//! table. [`partition`] finds, and [`make_partition`] writes, one FAT32
-//! partition (type `0x0C`) from [`PARTITION_START`] to the end of the card,
-//! which a PC mounts as an ordinary drive. [`format`] formats it as
+//! A board may keep its boot code, logs and program slots at the start of
+//! the card, outside the partition table. [`partition`] finds, and
+//! [`make_partition`] writes, one FAT32 partition (type `0x0C`) from a block
+//! the caller chooses to the end of the card, which a PC mounts as an
+//! ordinary drive. [`format`] formats it as
 //! Microsoft's FAT specification does, with the data area aligned to 4 MiB,
 //! the erase unit of most cards.
 //!
@@ -19,14 +19,17 @@
 //! those writes in the same queue as its data. Reads are synchronous, and
 //! small: a FAT block every 4 MiB of data, a directory block per file.
 //!
-//! Nothing here knows the RK3566; the card is behind [`Disk`].
+//! Nothing here knows a chip or a card: the device is behind [`Disk`],
+//! which the `sd-card` feature implements for [`sd_card::Card`].
+
+#![no_std]
 
 use core::fmt;
 
-use crate::sd::{BLOCK_SIZE, Block};
-
-/// Where the partition starts: 80 MiB, past the program slots, in blocks.
-pub const PARTITION_START: u64 = 80 * 2048;
+/// Bytes in a block.
+pub const BLOCK_SIZE: usize = 512;
+/// One block of the device; the same type as `sd_card::Block`.
+pub type Block = [u8; BLOCK_SIZE];
 /// Blocks in 4 MiB: what the data area is aligned to.
 const ALIGN: u64 = 8192;
 /// Reserved blocks before the FATs, at least: the boot sector, `FSInfo` and
@@ -81,19 +84,20 @@ pub trait Disk {
     fn write(&mut self, start: u64, buf: &[Block]) -> Result<(), Self::Error>;
 }
 
-impl<B: crate::sd::Bus> Disk for crate::sd::Card<B> {
-    type Error = crate::sd::Error<B::Error>;
+#[cfg(feature = "sd-card")]
+impl<B: sd_card::Bus> Disk for sd_card::Card<B> {
+    type Error = sd_card::Error<B::Error>;
 
     fn blocks(&self) -> u64 {
-        crate::sd::Card::blocks(self)
+        sd_card::Card::blocks(self)
     }
 
     fn read(&mut self, start: u64, buf: &mut [Block]) -> Result<(), Self::Error> {
-        crate::sd::Card::read(self, start, buf)
+        sd_card::Card::read(self, start, buf)
     }
 
     fn write(&mut self, start: u64, buf: &[Block]) -> Result<(), Self::Error> {
-        crate::sd::Card::write(self, start, buf)
+        sd_card::Card::write(self, start, buf)
     }
 }
 
@@ -104,7 +108,8 @@ pub enum Error<E> {
     Disk(E),
     /// No FAT32 partition, or not one this module reads.
     NoFileSystem,
-    /// The device is too small for a partition after the boot area.
+    /// The device is too small for a partition after the boot area, or
+    /// the partition for a FAT32 volume.
     TooSmall,
     /// No free cluster left.
     Full,
@@ -129,7 +134,7 @@ impl<E: fmt::Debug> fmt::Display for Error<E> {
         match self {
             Self::Disk(e) => write!(f, "disk: {e:?}"),
             Self::NoFileSystem => f.write_str("no FAT32 partition"),
-            Self::TooSmall => f.write_str("the card is too small for recordings"),
+            Self::TooSmall => f.write_str("the card is too small"),
             Self::Full => f.write_str("the card is full"),
             Self::DirectoryFull => f.write_str("the root directory is full"),
             Self::QueueFull => f.write_str("too many writes pending"),
@@ -185,25 +190,27 @@ pub fn partition<D: Disk>(disk: &mut D) -> Result<Option<(u64, u64)>, D::Error> 
     }))
 }
 
-/// Writes an MBR with one FAT32 partition, from [`PARTITION_START`] to the
-/// end of the card (to a whole 4 MiB), and clears a GPT header behind it.
-/// What was in the partition table is gone; the boot area is untouched.
-/// `signature` is the disk's ID in the MBR, which Windows tells disks
-/// apart by: not zero.
+/// Writes an MBR with one FAT32 partition, from block `start` to the end
+/// of the card (to a whole 4 MiB), and clears a GPT header behind it.
+/// What was in the partition table is gone; the blocks between the MBR and
+/// `start` (the boot area) are untouched. `signature` is the disk's ID in
+/// the MBR, which Windows tells disks apart by: not zero.
 ///
 /// # Errors
 ///
-/// [`Error::TooSmall`] for a device with less than 64 MiB after the boot
-/// area, or the device's error.
+/// [`Error::TooSmall`] for a device with less than 64 MiB after `start`,
+/// or for a `start` of 0, the MBR's own block; otherwise the device's
+/// error.
 pub fn make_partition<D: Disk>(
     disk: &mut D,
+    start: u64,
     signature: u32,
 ) -> Result<(u64, u64), Error<D::Error>> {
     let end = (disk.blocks().min(u64::from(u32::MAX)) / ALIGN) * ALIGN;
-    if end < PARTITION_START + 16 * ALIGN {
+    if start == 0 || end < start + 16 * ALIGN {
         return Err(Error::TooSmall);
     }
-    let size = end - PARTITION_START;
+    let size = end - start;
     let mut blocks = [[0; BLOCK_SIZE]; 2];
     let mbr = &mut blocks[0];
     let entry = 446;
@@ -211,13 +218,13 @@ pub fn make_partition<D: Disk>(
     mbr[entry + 1..entry + 4].copy_from_slice(&[0xFE, 0xFF, 0xFF]);
     mbr[entry + 4] = 0x0C;
     mbr[entry + 5..entry + 8].copy_from_slice(&[0xFE, 0xFF, 0xFF]);
-    put32(mbr, entry + 8, lba(PARTITION_START));
+    put32(mbr, entry + 8, lba(start));
     put32(mbr, entry + 12, lba(size));
     put32(mbr, 440, signature.max(1));
     mbr[510] = 0x55;
     mbr[511] = 0xAA;
     disk.write(0, &blocks)?;
-    Ok((PARTITION_START, size))
+    Ok((start, size))
 }
 
 /// Blocks a cluster for a FAT32 volume of `blocks`, as Microsoft's table
@@ -622,12 +629,6 @@ impl Volume {
             first: 0,
             last: 0,
         })
-    }
-
-    /// The next free root entry's place in the root, for tests.
-    #[cfg(test)]
-    pub(crate) fn free_entry_index(&self) -> Option<u32> {
-        self.free_entry.map(|(_, _, index)| index)
     }
 
     /// Makes sure the root directory has a free entry, adding a zeroed

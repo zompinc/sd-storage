@@ -1,0 +1,6 @@
+# Matches rockchip-hal, rpi-hal and sunxi-hal, so the HALs build these
+# crates with the same compiler.
+[toolchain]
+channel = "1.100.1"
+components = ["rustfmt", "clippy"]
+targets = ["aarch64-unknown-none-softfloat"]

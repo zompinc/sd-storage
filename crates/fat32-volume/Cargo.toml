@@ -1,0 +1,26 @@
+[package]
+name = "fat32-volume"
+version = "0.1.0"
+description = "A FAT32 volume for files that only grow: partition, format, create, write, delete, without allocating"
+keywords = ["fat32", "filesystem", "bare-metal", "no-std", "embedded"]
+categories = ["embedded", "no-std", "filesystem"]
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The `sd-card` feature: `Disk` for an SD card.
+sd-card = { path = "../sd-card", version = "0.1", optional = true }
+
+[dev-dependencies]
+# Reads the FAT32 volumes the tests make, as a PC would.
+fatfs = "0.3"
+
+[features]
+# `Disk` for `sd_card::Card`, so a card is a volume's device as it is.
+sd-card = ["dep:sd-card"]
+
+[lints]
+workspace = true

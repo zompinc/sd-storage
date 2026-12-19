@@ -8,11 +8,12 @@
 //! [`Card::poll_write`] do the same a step at a time, so a program that
 //! must not stall (one moving audio) can write between its other work.
 //!
-//! Nothing here knows the RK3566: the controller is behind [`Bus`]
-//! ([`crate::sdmmc::Host`] on this chip), so this module can move to a crate
-//! shared with the other boards' HALs once a second one needs it. The order
-//! of commands follows rpi-hal's `sdhost.rs`, tested on a Raspberry Pi, and
+//! Nothing here knows a chip: the controller is behind [`Bus`], which each
+//! board's HAL implements (rockchip-hal's `sdmmc::Host` on the RK3566), so
+//! the HALs share this protocol code. The order of commands follows rpi-hal's `sdhost.rs`, tested on a Raspberry Pi, and
 //! the SD Association's Physical Layer Simplified Specification.
+
+#![no_std]
 
 use core::fmt;
 
