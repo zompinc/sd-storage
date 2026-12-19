@@ -428,6 +428,14 @@ pub struct Entry {
     pub modified: (u16, u16),
 }
 
+/// Whether directory entry `e` is a file: not deleted, a long name's
+/// part, a directory or the volume label.
+fn is_file(e: &[u8]) -> bool {
+    e[0] != DELETED
+        && e[11] & ATTR_LONG_NAME != ATTR_LONG_NAME
+        && e[11] & (ATTR_DIRECTORY | ATTR_VOLUME) == 0
+}
+
 impl Entry {
     fn parse(index: u32, e: &[u8]) -> Self {
         let mut name = [0; 11];
@@ -1034,15 +1042,53 @@ impl Volume {
                 if e[0] == 0 {
                     return Ok(None);
                 }
-                let skip = e[0] == DELETED
-                    || e[11] & ATTR_LONG_NAME == ATTR_LONG_NAME
-                    || e[11] & (ATTR_DIRECTORY | ATTR_VOLUME) != 0;
+                let skip = !is_file(e);
                 if !skip {
                     return Ok(Some(Entry::parse(base + i, e)));
                 }
             }
             index = base + per_block;
         }
+    }
+
+    /// The file named `name` in the root directory, if there is one:
+    /// reads the directory once, in order, calling `tick` after each block
+    /// (for a watchdog), unlike [`Volume::file_from`], which walks the
+    /// root's chain from its start for each block.
+    ///
+    /// # Errors
+    ///
+    /// The device's error.
+    pub fn find<D: Disk>(
+        &self,
+        disk: &mut D,
+        name: &[u8; 11],
+        mut tick: impl FnMut(),
+    ) -> Result<Option<Entry>, Error<D::Error>> {
+        #[expect(clippy::cast_possible_truncation, reason = "16")]
+        let per_block = DIR_PER_BLOCK as u32;
+        let mut cluster = self.root;
+        let mut index = 0;
+        // At most the root's largest size, should the chain loop.
+        while (2..=self.max).contains(&cluster) && index < MAX_ROOT_ENTRIES {
+            for block in 0..self.per_cluster {
+                let b = self.read_meta(disk, self.cluster_start(cluster) + u64::from(block))?;
+                tick();
+                for (i, e) in b.chunks(32).enumerate() {
+                    if e[0] == 0 {
+                        return Ok(None);
+                    }
+                    let skip = !is_file(e);
+                    if !skip && e[..11] == *name {
+                        #[expect(clippy::cast_possible_truncation, reason = "16 a block")]
+                        return Ok(Some(Entry::parse(index + i as u32, e)));
+                    }
+                }
+                index += per_block;
+            }
+            cluster = self.peek(disk, cluster)?;
+        }
+        Ok(None)
     }
 
     /// The file at root directory entry `index`, if there is one.
