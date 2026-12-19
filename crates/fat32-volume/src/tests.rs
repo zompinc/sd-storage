@@ -562,3 +562,56 @@ fn deleting_a_chain_that_loops_frees_its_clusters_once() {
     let (free, _) = free_on_card(&mut disk, &volume);
     assert_eq!(volume.free_bytes(), u64::from(free) * cluster);
 }
+
+#[test]
+fn find_reads_the_root_once_and_skips_what_is_not_a_file() {
+    let mut disk = formatted();
+    {
+        let fs =
+            fatfs::FileSystem::new(Partition::new(&mut disk), fatfs::FsOptions::new()).unwrap();
+        // A long name: its LFN entries come first, then NOTESA~1.TXT.
+        fs.root_dir().create_file("Notes about calls.txt").unwrap();
+        fs.root_dir().create_dir("UPDATE.BIN").unwrap();
+        fs.root_dir().create_file("GONE.BIN").unwrap();
+    }
+    let mut volume = open(&mut disk);
+    // 200 recordings: the root directory takes three clusters.
+    for _ in 0..200 {
+        record(&mut disk, &mut volume, 1, 1);
+    }
+    {
+        let fs =
+            fatfs::FileSystem::new(Partition::new(&mut disk), fatfs::FsOptions::new()).unwrap();
+        let mut f = fs.root_dir().create_file("NEW.BIN").unwrap();
+        io::Write::write_all(&mut f, b"payload").unwrap();
+        // Deleted after NEW.BIN took the last entry.
+        fs.root_dir().remove("GONE.BIN").unwrap();
+    }
+    let volume = open(&mut disk);
+    let mut blocks = 0;
+    let found = volume
+        .find(&mut disk, b"NEW     BIN", || blocks += 1)
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.size, 7);
+    assert_eq!(
+        found.index,
+        listed(&mut disk, &volume).last().unwrap().index
+    );
+    // Every block up to the last entry, each once.
+    assert_eq!(blocks, (found.index / 16 + 1) as usize);
+    let found = volume
+        .find(&mut disk, b"CALL0100WAV", || {})
+        .unwrap()
+        .unwrap();
+    assert_eq!(name(&found), "CALL0100.WAV");
+    for missing in [b"UPDATE  BIN", b"GONE    BIN", b"NOTHING BIN"] {
+        assert_eq!(volume.find(&mut disk, missing, || {}).unwrap(), None);
+    }
+    assert!(
+        volume
+            .find(&mut disk, b"NOTESA~1TXT", || {})
+            .unwrap()
+            .is_some()
+    );
+}
