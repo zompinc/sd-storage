@@ -575,7 +575,7 @@ fn find_reads_the_root_once_and_skips_what_is_not_a_file() {
         fs.root_dir().create_file("GONE.BIN").unwrap();
     }
     let mut volume = open(&mut disk);
-    // 200 recordings: the root directory takes three clusters.
+    // 200 recordings: the root directory takes two 128-entry clusters.
     for _ in 0..200 {
         record(&mut disk, &mut volume, 1, 1);
     }
@@ -594,6 +594,8 @@ fn find_reads_the_root_once_and_skips_what_is_not_a_file() {
         .unwrap()
         .unwrap();
     assert_eq!(found.size, 7);
+    // Past the first cluster: find follows the chain.
+    assert!(found.index >= 128);
     assert_eq!(
         found.index,
         listed(&mut disk, &volume).last().unwrap().index
