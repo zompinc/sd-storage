@@ -17,6 +17,8 @@ sd-card = { path = "../sd-card", version = "0.1", optional = true }
 fatfs = { version = "0.3", optional = true }
 
 [dev-dependencies]
+# Its own tests use the `testing` helpers.
+fat32-volume = { path = ".", features = ["testing"] }
 # Reads the FAT32 volumes the tests make, as a PC would.
 fatfs = "0.3"
 

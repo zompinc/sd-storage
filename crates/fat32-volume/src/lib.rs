@@ -642,6 +642,7 @@ impl Volume {
     /// The root directory entry the next file created takes, once a free
     /// one is known ([`Volume::create`] finds one, growing the root if it
     /// must).
+    #[cfg(feature = "testing")]
     #[must_use]
     pub fn free_entry_index(&self) -> Option<u32> {
         self.free_entry.map(|(_, _, index)| index)
@@ -1322,5 +1323,5 @@ impl Volume {
 #[cfg(test)]
 mod tests;
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(feature = "testing")]
 pub mod testing;
