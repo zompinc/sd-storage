@@ -13,6 +13,8 @@ publish.workspace = true
 [dependencies]
 # The `sd-card` feature: `Disk` for an SD card.
 sd-card = { path = "../sd-card", version = "0.1", optional = true }
+# The `testing` feature: reads volumes back as a PC would.
+fatfs = { version = "0.3", optional = true }
 
 [dev-dependencies]
 # Reads the FAT32 volumes the tests make, as a PC would.
@@ -21,6 +23,9 @@ fatfs = "0.3"
 [features]
 # `Disk` for `sd_card::Card`, so a card is a volume's device as it is.
 sd-card = ["dep:sd-card"]
+# `testing`: a card in memory and helpers, for host tests of code built on
+# this crate. Needs std.
+testing = ["dep:fatfs"]
 
 [lints]
 workspace = true

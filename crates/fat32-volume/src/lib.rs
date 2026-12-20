@@ -639,6 +639,14 @@ impl Volume {
         })
     }
 
+    /// The root directory entry the next file created takes, once a free
+    /// one is known ([`Volume::create`] finds one, growing the root if it
+    /// must).
+    #[must_use]
+    pub fn free_entry_index(&self) -> Option<u32> {
+        self.free_entry.map(|(_, _, index)| index)
+    }
+
     /// Makes sure the root directory has a free entry, adding a zeroed
     /// cluster to it if not; that writes the pending writes and the
     /// cluster now.
@@ -1312,4 +1320,7 @@ impl Volume {
 }
 
 #[cfg(test)]
-pub(crate) mod tests;
+mod tests;
+
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
