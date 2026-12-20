@@ -52,4 +52,4 @@ jobs:
 
       - name: Build for bare-metal AArch64
         # Every feature but `testing`, which needs std.
-        run: cargo build --workspace --features fat32-volume/sd-card --locked --target aarch64-unknown-none-softfloat
+        run: cargo build --workspace --features fat32-volume/sd-card,sd-card/ab-boot --locked --target aarch64-unknown-none-softfloat
