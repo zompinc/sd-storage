@@ -12,7 +12,8 @@ publish.workspace = true
 
 [dependencies]
 # The `ab-boot` feature: a card as the block device ab-boot keeps its
-# program slots and boot log on.
+# program slots and boot log on. Users must pin this same rev: Cargo treats
+# two revs as two crates, and the impl then misses theirs.
 ab-boot = { git = "https://github.com/zompinc/ab-boot", rev = "3967391d34f13738f1e95c1ed2ab870538ad0a33", optional = true }
 
 [features]

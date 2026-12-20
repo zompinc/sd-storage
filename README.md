@@ -34,6 +34,8 @@ fat32-volume = { git = "https://github.com/zompinc/sd-storage", rev = "<commit>"
 
 Use the same revision for both, so that `fat32-volume` implements `Disk` for the same `sd_card::Card` the HAL builds.
 
+With `sd-card`'s `ab-boot` feature, which implements ab-boot's `BlockDevice` for `Card`, pin ab-boot to the revision this repository's `crates/sd-card/Cargo.toml` uses. Cargo treats two revisions of one git crate as two crates, so with another revision the build fails with "`BlockDevice` is not implemented for `Card`".
+
 ## License
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or [MIT license](LICENSE-MIT) at your option.
