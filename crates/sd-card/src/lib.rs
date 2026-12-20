@@ -692,6 +692,23 @@ fn csd_blocks(csd: &[u32; 4]) -> Option<u64> {
     }
 }
 
+#[cfg(feature = "ab-boot")]
+impl<B: Bus> ab_boot::storage::BlockDevice for Card<B> {
+    type Error = Error<B::Error>;
+
+    fn read(&mut self, first: u32, blocks: &mut [Block]) -> Result<(), Self::Error> {
+        Card::read(self, u64::from(first), blocks)
+    }
+
+    fn write(&mut self, first: u32, blocks: &[Block]) -> Result<(), Self::Error> {
+        Card::write(self, u64::from(first), blocks)
+    }
+}
+
+// The two crates agree on a block.
+#[cfg(feature = "ab-boot")]
+const _: () = assert!(ab_boot::storage::BLOCK == BLOCK_SIZE);
+
 #[cfg(test)]
 mod tests {
     extern crate std;

@@ -10,5 +10,14 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[dependencies]
+# The `ab-boot` feature: a card as the block device ab-boot keeps its
+# program slots and boot log on.
+ab-boot = { git = "https://github.com/zompinc/ab-boot", rev = "3967391d34f13738f1e95c1ed2ab870538ad0a33", optional = true }
+
+[features]
+# `ab_boot::storage::BlockDevice` for `Card`.
+ab-boot = ["dep:ab-boot"]
+
 [lints]
 workspace = true
